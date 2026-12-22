@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+pydantic
+pydantic-settings
+python-jose[cryptography]
+pwdlib[argon2]
+python-multipart
+pandas
+python-dotenv
+httpx
+pytest
+pytest-asyncio
+mcp[cli]
