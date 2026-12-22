@@ -612,15 +612,19 @@ class TwiggyGenie:
                     )
                     return
 
-                if (
-                    self.known_dish_ids
-                    and dish_id not in self.known_dish_ids
-                ):
+                if not self.known_dish_ids:
+                    print(
+                        "Please retrieve a restaurant menu first "
+                        "so I can verify the dish ID."
+                    )
+                    return
+
+                if dish_id not in self.known_dish_ids:
                     print(
                         "I don't recognise that dish from the menu "
                         "we retrieved. Please check its dish ID."
                     )
-                    return
+                return
 
                 if (
                     not isinstance(quantity, int)
