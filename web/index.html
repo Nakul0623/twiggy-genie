@@ -519,18 +519,29 @@ button { cursor: pointer; }
 .cart-panel {
   background: white;
   border-left: 1px solid var(--border);
-  padding: 28px 20px;
-  height: 100vh;
-  height: 100dvh;
+  padding: 20px;
+  height: 100%;
   min-height: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .cart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 25px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  background: white;
+  padding-bottom: 14px;
+}
+
+#cartContent {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
 }
 
 .cart-header h3 {
@@ -538,6 +549,62 @@ button { cursor: pointer; }
   font-size: 21px;
   margin: 0;
 }
+
+
+.cart-toggle {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.cart-toggle-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cart-toggle-title {
+  font-family: "Playfair Display", serif;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.cart-arrow {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-top: 2.5px solid var(--green);
+  border-left: 2.5px solid var(--green);
+  background: transparent;
+  transform: translate(-50%, -30%) rotate(45deg);
+  transition: transform 0.22s ease;
+  animation: cartHandleNudge 1.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes cartHandleNudge {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -5px; }
+}
+
+.cart-panel.is-expanded .cart-arrow {
+  transform: translate(-50%, -70%) rotate(225deg);
+  animation: none;
+}
+
 
 .cart-count {
   background: var(--green-light);
@@ -592,53 +659,114 @@ button { cursor: pointer; }
 /* RESPONSIVE */
 
 
+
 @media (min-width: 701px) and (max-width: 1100px) {
+
   .app {
     display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    height: auto;
-    min-height: 100dvh;
-    overflow-y: auto;
+    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .sidebar {
     grid-column: 1;
-    grid-row: 1 / 3;
+    grid-row: 1;
     height: 100%;
-    min-height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .sidebar-bottom {
+    margin-top: auto;
+    flex-shrink: 0;
   }
 
   .main-panel {
     grid-column: 2;
     grid-row: 1;
     width: 100%;
-    height: auto;
-    min-height: 650px;
+    height: 100%;
+    min-height: 0;
     min-width: 0;
-    overflow: visible;
-    padding: 22px 20px;
+    overflow: hidden;
+    padding: 22px 20px 90px;
   }
 
   .chat-area {
-    min-height: 300px;
-    max-height: 48vh;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
     overflow-y: auto;
   }
 
   .cart-panel {
+    position: fixed;
+    left: 190px;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    width: auto;
+    height: 62px;
+    min-height: 0;
+    padding: 8px 20px;
     display: block;
-    grid-column: 2;
-    grid-row: 2;
-    width: 100%;
-    height: auto;
-    min-height: 220px;
-    padding: 22px 20px;
-    border-left: none;
+    overflow: hidden;
+    background: #fff;
+    border: 0;
     border-top: 1px solid var(--border);
-    overflow: visible;
+    box-shadow: 0 -5px 22px rgba(27,49,38,.09);
+    transition: height .25s ease;
   }
+
+  .cart-panel.is-expanded {
+    height: min(55vh, 460px);
+    overflow: hidden;
+  }
+
+  .cart-panel .cart-header {
+    position: relative;
+    padding: 0;
+  }
+
+  .cart-panel .cart-toggle {
+    position: relative;
+    min-height: 44px;
+    justify-content: flex-start;
+    padding-right: 36px;
+  }
+
+  .cart-panel .cart-arrow {
+    display: block;
+    top: 50%;
+  }
+
+  .cart-panel:not(.is-expanded) #cartContent,
+  .cart-panel:not(.is-expanded) .cart-hint {
+    display: none;
+  }
+
+  .cart-panel.is-expanded #cartContent {
+    display: block;
+    max-height: calc(55vh - 105px);
+    overflow-y: auto;
+    padding-bottom: 12px;
+  }
+
+  .cart-panel.is-expanded .cart-hint {
+    display: block;
+    margin-top: 10px;
+  }
+
+  .main-panel {
+    padding-bottom: 90px;
+  }
+
 }
+
 
 
 
@@ -710,16 +838,62 @@ button { cursor: pointer; }
     overflow-wrap: anywhere;
   }
 
-  /* Keep basket visible below chat */
+  /* Fixed, collapsible basket handle */
   .cart-panel {
-    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
     width: 100%;
-    height: auto;
-    min-height: 250px;
-    padding: 22px 18px;
-    border-left: none;
+    height: 62px;
+    min-height: 0;
+    padding: 8px 18px;
+    display: block;
+    overflow: hidden;
+    background: #fff;
+    border: 0;
     border-top: 1px solid var(--border);
-    overflow-y: visible;
+    box-shadow: 0 -5px 22px rgba(27,49,38,.09);
+    transition: height .25s ease;
+  }
+
+  .cart-panel.is-expanded {
+    height: min(55vh, 460px);
+    overflow: hidden;
+  }
+
+  .cart-panel .cart-header {
+    position: relative;
+    padding: 0;
+  }
+
+  .cart-panel .cart-toggle {
+    position: relative;
+    min-height: 44px;
+    justify-content: flex-start;
+    padding-right: 36px;
+  }
+
+  .cart-panel:not(.is-expanded) #cartContent,
+  .cart-panel:not(.is-expanded) .cart-hint {
+    display: none;
+  }
+
+  .cart-panel.is-expanded #cartContent {
+    display: block;
+    max-height: calc(55vh - 105px);
+    overflow-y: auto;
+    padding-bottom: 12px;
+  }
+
+  .cart-panel.is-expanded .cart-hint {
+    display: block;
+    margin-top: 10px;
+  }
+
+  .main-panel {
+    padding-bottom: 90px;
   }
 
   .cart-item {
@@ -1027,8 +1201,21 @@ button { cursor: pointer; }
   <aside class="cart-panel">
 
     <div class="cart-header">
-      <h3>Your basket</h3>
-      <span class="cart-count" id="cartCount">0 items</span>
+      <button
+        type="button"
+        class="cart-toggle"
+        id="cartToggle"
+        aria-expanded="false"
+        aria-controls="cartContent"
+        onclick="toggleCartDrawer()"
+      >
+        <span class="cart-toggle-info">
+          <span class="cart-toggle-title">Your basket</span>
+          <span class="cart-count" id="cartCount">0 items</span>
+        </span>
+
+        <span class="cart-arrow" id="cartArrow" aria-hidden="true"></span>
+      </button>
     </div>
 
     <div id="cartContent">
@@ -1052,6 +1239,19 @@ button { cursor: pointer; }
 
 <script>
 "use strict";
+
+function toggleCartDrawer() {
+  const panel = document.querySelector(".cart-panel");
+  const toggle = document.getElementById("cartToggle");
+
+  if (!panel || !toggle) return;
+
+  const expanded = panel.classList.toggle("is-expanded");
+
+  toggle.setAttribute("aria-expanded", String(expanded));
+
+}
+
 
 /* =====================================
    CONFIGURATION
@@ -1392,6 +1592,12 @@ const sendBtn = document.getElementById("sendBtn");
    SAFE DISPLAY HELPERS
 ===================================== */
 
+function decodeHtmlEntities(value) {
+  const textarea = document.createElement("textarea");
+  textarea.innerHTML = String(value ?? "");
+  return textarea.value;
+}
+
 function formatMoney(value) {
   const amount = Number(value || 0);
 
@@ -1497,6 +1703,7 @@ function renderMenu(data) {
   }
 
   const restaurantName =
+    data.restaurant?.name ||
     data.restaurant_name ||
     data.name ||
     "Restaurant";
@@ -1706,10 +1913,11 @@ function renderCart(data) {
 ===================================== */
 
 function renderOrderPreview(data) {
+  const preview = data?.preview || data || {};
 
-  const preview = data.preview || data;
-
-  const total = preview.total_amount ?? preview.total ?? 0;
+  const total = Number(
+    preview.total_amount ?? preview.total ?? 0
+  );
 
   const items = getArray(preview, [
     "items",
@@ -1719,6 +1927,11 @@ function renderOrderPreview(data) {
   addMessage("ORDER PREVIEW", "assistant");
 
   const area = document.getElementById("chatArea");
+
+  if (!area) {
+    console.error("Twiggy: Chat area not found.");
+    return;
+  }
 
   const card = document.createElement("div");
 
@@ -1732,7 +1945,6 @@ function renderOrderPreview(data) {
   `;
 
   const heading = document.createElement("h3");
-
   heading.textContent = "Review your order";
 
   heading.style.cssText = `
@@ -1743,30 +1955,39 @@ function renderOrderPreview(data) {
 
   card.appendChild(heading);
 
-  items.forEach((item) => {
+  if (items.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "No items were found in this order preview.";
+    empty.style.color = "#849087";
+    card.appendChild(empty);
+  }
 
+  items.forEach((item) => {
     const line = document.createElement("div");
 
     line.style.cssText = `
       display: flex;
       justify-content: space-between;
       gap: 12px;
-      font-size: 12px;
+      font-size: 13px;
       padding: 8px 0;
       border-bottom: 1px solid #edf0eb;
     `;
 
     const name = document.createElement("span");
 
+    const quantity = Number(item.quantity ?? 1);
+
     name.textContent =
-      `${item.dish_name || item.name || item.dish_id} × ${item.quantity || 1}`;
+      `${item.dish_name || item.name || item.dish_id || "Dish"} × ${quantity}`;
 
     const price = document.createElement("strong");
 
     price.textContent = formatMoney(
+      item.subtotal ??
       item.total_price ??
-      Number(item.price || item.unit_price || 0) *
-      Number(item.quantity || 1)
+      Number(item.unit_price ?? item.price ?? 0) *
+      Number(item.quantity ?? 1)
     );
 
     line.appendChild(name);
@@ -1787,11 +2008,9 @@ function renderOrderPreview(data) {
   `;
 
   const totalLabel = document.createElement("span");
-
-  totalLabel.textContent = "Total";
+  totalLabel.textContent = "Total:";
 
   const totalValue = document.createElement("span");
-
   totalValue.textContent = formatMoney(total);
 
   totalLine.appendChild(totalLabel);
@@ -1799,11 +2018,18 @@ function renderOrderPreview(data) {
 
   card.appendChild(totalLine);
 
-  if (preview.eta_minutes) {
+  const etaData = preview.delivery_eta;
 
+  const etaMinutes =
+    typeof etaData === "object" && etaData !== null
+      ? etaData.delivery_eta_minutes
+      : etaData ?? preview.eta_minutes;
+
+  if (etaMinutes) {
     const eta = document.createElement("p");
 
-    eta.textContent = `Estimated delivery: ${preview.eta_minutes} minutes`;
+    eta.textContent =
+      `Estimated delivery: ${etaMinutes} minutes`;
 
     eta.style.cssText = `
       color: #849087;
@@ -1815,8 +2041,9 @@ function renderOrderPreview(data) {
   }
 
   area.appendChild(card);
-
   area.scrollTop = area.scrollHeight;
+
+  console.log("Twiggy order preview rendered:", preview);
 }
 
 
@@ -1841,6 +2068,7 @@ function handleGenieEvent(event) {
       );
       break;
 
+    
     case "tool_result": {
 
       const result = event.result || {};
@@ -1850,17 +2078,33 @@ function handleGenieEvent(event) {
           result.error || result.message || "The operation could not be completed.",
           "assistant"
         );
+        break;
       }
 
-      if (
-        event.tool === "search_restaurants" &&
-        result.success
-      ) {
+      if (event.tool === "search_restaurants") {
         renderRestaurants(result);
       }
 
+      else if (event.tool === "track_order") {
+        const status = result.status || "Status unavailable";
+        const orderId = result.order_id || "Unknown";
+
+        addMessage(
+          `ORDER TRACKING\n\nOrder ID: ${orderId}\n\nCurrent status: ${status}`,
+          "assistant"
+        );
+      }
+
+      else if (event.tool === "cancel_order") {
+        addMessage(
+          result.message || "Your order cancellation request has been processed.",
+          "assistant"
+        );
+      } 
+
       break;
     }
+
 
     case "menu_update":
       renderMenu(event.menu || {});
@@ -1884,8 +2128,12 @@ function handleGenieEvent(event) {
           "assistant"
         );
       } else {
+        const itemSummary = items.map((item) =>
+          `${item.dish_name || item.dish_id} × ${item.quantity} — ${formatMoney(item.subtotal ?? 0)}`
+        ).join("\n");
+
         addMessage(
-          `Here is your updated cart. It contains ${items.length} different item(s). Total: ${formatMoney(cart.total_amount ?? cart.total ?? 0)}.`,
+          `Here is your updated cart:\n\n${itemSummary}\n\nTotal: ${formatMoney(cart.total_amount ?? cart.total ?? 0)}.`,
           "assistant"
         );
       }

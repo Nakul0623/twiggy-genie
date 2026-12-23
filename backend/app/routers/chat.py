@@ -1,5 +1,4 @@
 
-import asyncio
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,13 +15,15 @@ from agent.web_chat import WebGenieSession, WebTwiggyGenie
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
 
 # In-memory sessions, isolated by authenticated user ID.
-# These remain available while the application process is running.
 user_sessions: dict[int, WebGenieSession] = {}
 
 
 class ChatMessage(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    delivery_address: str | None = Field(default=None, max_length=500)
+    delivery_address: str | None = Field(
+        default=None,
+        max_length=500,
+    )
 
 
 def get_user_session(user_id: int) -> WebGenieSession:
@@ -55,6 +56,26 @@ async def chat_stream(
         )
 
     session = get_user_session(current_user.id)
+    session.diet = (current_user.diet or "").strip().lower()
+
+    session.allergens = [
+        str(allergen).strip().lower().replace(" ", "_")
+        for allergen in (current_user.allergens or [])
+    ]
+
+    # Refresh authenticated profile for every chat request.
+    allergens = current_user.allergens or []
+
+    session.profile_context = (
+        f"City: {current_user.city}\n"
+        f"Diet: {current_user.diet}\n"
+        f"Allergens: "
+        f"{', '.join(allergens) if allergens else 'None specified'}\n"
+        f"Default budget: ₹{current_user.default_budget}"
+    )
+
+    session.diet = current_user.diet
+    session.allergens = list(current_user.allergens or [])
 
     async def event_stream():
         client = GenieMCPClient(token)
@@ -63,7 +84,10 @@ async def chat_stream(
             async with session.lock:
                 await client.connect()
 
-                genie = WebTwiggyGenie(client, session)
+                genie = WebTwiggyGenie(
+                    client,
+                    session,
+                )
 
                 events = await genie.process_message(
                     body.message,
@@ -76,19 +100,31 @@ async def chat_stream(
 
                     yield (
                         "data: "
-                        + json.dumps(event, ensure_ascii=False)
+                        + json.dumps(
+                            event,
+                            ensure_ascii=False,
+                        )
                         + "\n\n"
                     )
 
-                yield "data: " + json.dumps({
-                    "type": "done"
-                }) + "\n\n"
+                yield (
+                    "data: "
+                    + json.dumps({"type": "done"})
+                    + "\n\n"
+                )
 
         except Exception:
-            yield "data: " + json.dumps({
-                "type": "error",
-                "message": "The chat service is temporarily unavailable. Please try again.",
-            }) + "\n\n"
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "error",
+                    "message": (
+                        "The chat service is temporarily unavailable. "
+                        "Please try again."
+                    ),
+                })
+                + "\n\n"
+            )
 
         finally:
             try:
