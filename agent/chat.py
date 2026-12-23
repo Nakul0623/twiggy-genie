@@ -624,7 +624,7 @@ class TwiggyGenie:
                         "I don't recognise that dish from the menu "
                         "we retrieved. Please check its dish ID."
                     )
-                return
+                    return
 
                 if (
                     not isinstance(quantity, int)
