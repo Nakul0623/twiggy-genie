@@ -10,6 +10,7 @@ pwdlib[argon2]
 python-multipart
 pandas
 python-dotenv
+google-genai==3.12.0
 httpx
 pytest
 pytest-asyncio
