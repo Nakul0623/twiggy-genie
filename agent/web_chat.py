@@ -191,11 +191,12 @@ class WebTwiggyGenie:
 
     def find_unsafe_requested_food(self, message):
         """
-        Detect explicit requests for common foods that conflict
+        Detect explicit requests for foods that conflict
         with a known allergen in the authenticated profile.
 
-        This is a conservative conversational check, not a
-        replacement for backend ingredient validation.
+        Mentions framed as restrictions, such as 'no peanuts'
+        or 'allergic to peanuts', are not unsafe food requests.
+        Backend ingredient validation remains authoritative.
         """
 
         food_patterns = {
@@ -243,6 +244,16 @@ class WebTwiggyGenie:
             ],
         }
 
+        restriction_pattern = re.compile(
+            r"\b(?:no|without|avoid|avoiding|exclude|"
+            r"excluding|allergic\s+to|allergy\s+to|"
+            r"can't\s+eat|cannot\s+eat|don't\s+eat|"
+            r"do\s+not\s+eat|don't\s+want|"
+            r"do\s+not\s+want|free\s+of)\b"
+            r"(?:\s+\w+){0,3}\s*$",
+            re.IGNORECASE,
+        )
+
         allergens = {
             self.normalize_allergen(item)
             for item in (self.state.allergens or [])
@@ -254,8 +265,20 @@ class WebTwiggyGenie:
             if allergen not in allergens:
                 continue
 
-            if any(re.search(pattern, text) for pattern in patterns):
-                return allergen
+            for pattern in patterns:
+                for match in re.finditer(pattern, text):
+                    # Examine the current clause before the food.
+                    prefix = text[:match.start()]
+                    prefix = re.split(
+                        r"[,;.!?]",
+                        prefix,
+                    )[-1]
+
+                    # A restriction is not a request for unsafe food.
+                    if restriction_pattern.search(prefix):
+                        continue
+
+                    return allergen
 
         return None
 
@@ -714,14 +737,25 @@ class WebTwiggyGenie:
                     self.state.context(),
                 )
 
-            except Exception:
-                return [{
-                    "type": "message",
-                    "message": (
-                        "I couldn't understand that request right now. "
-                        "Please try again."
-                    ),
-                }]
+            except Exception as exc:
+                print(
+                    f"[INTENT ERROR] {type(exc).__name__}: {exc}",
+                    flush=True,
+                )
+
+                return [
+                    {
+                        "type": "intent",
+                        "action": "clarify",
+                    },
+                    {
+                        "type": "message",
+                        "message": (
+                            "I couldn't understand that request right now. "
+                            "Could you rephrase your request?"
+                        ),
+                    },
+                ]
 
         action = intent.get("action", "clarify")
 
@@ -877,8 +911,8 @@ class WebTwiggyGenie:
                     events.append({
                         "type": "message",
                         "message": (
-                            "Please retrieve the restaurant menu "
-                            "first and select a valid dish from it."
+                            "Which dish would you like me to add "
+                            "or update the quantity for?"
                         ),
                     })
                     return events

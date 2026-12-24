@@ -123,6 +123,23 @@ def deterministic_intent(user_message: str) -> dict | None:
             "message": "Please enter a request.",
         }
 
+
+
+    # Clearly vague requests
+    if re.fullmatch(
+        r"(?:something nice|anything nice|something good|"
+        r"anything good|surprise me|anything you like)",
+        lower.strip(" .!?"),
+    ):
+        return {
+            "action": "clarify",
+            "message": (
+                "What kind of food would you like? "
+                "Do you have a cuisine or dish in mind?"
+            ),
+        }
+
+
     # View cart
     if re.search(
         r"^\s*(?:show|view|check|display|open)\s+(?:my\s+)?(?:cart|basket)\s*$"
@@ -244,7 +261,29 @@ def deterministic_intent(user_message: str) -> dict | None:
                 "dish_id": dish_id,
                 "quantity": quantity,
             }
+    # Cuisine requests with explicit allergy mentions
+    # should not depend on Gemini availability.
+    allergy_match = re.search(
+        r"\b(?:allergic to|allergy to|can't eat|cannot eat|"
+        r"avoid|exclude|without)\s+"
+        r"(soy|soya|peanuts?|groundnuts?|dairy|milk|"
+        r"gluten|wheat|shellfish|shrimp|prawns?)\b",
+        lower,
+    )
 
+    cuisine_match = re.search(
+        r"\b(chinese|indian|italian|mexican|thai|"
+        r"japanese|korean|continental|north indian|"
+        r"south indian)\b",
+        lower,
+    )
+
+    if allergy_match and cuisine_match:
+        return {
+            "action": "search_restaurants",
+            "search_query": "",
+            "cuisine": cuisine_match.group(1),
+        }
     # Replacement requests need context and menu comparison.
     if re.search(r"\b(replace|swap|exchange|less spicy)\b", lower):
         return None
