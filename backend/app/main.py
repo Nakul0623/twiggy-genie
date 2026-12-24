@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 
 from backend.app.database import Base, engine
 from backend.app.models import commerce
+from mcp.server.transport_security import TransportSecuritySettings
 
 from backend.app.routers.auth import (
     router as auth_router,
@@ -48,7 +49,20 @@ app.include_router(chat_router)
 
 app.mount(
     "/mcp",
-    mcp.streamable_http_app(streamable_http_path="/"),
+    mcp.streamable_http_app(
+        streamable_http_path="/",
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[
+                "twiggy-genie-obz2.onrender.com",
+                "localhost:*",
+                "127.0.0.1:*",
+            ],
+            allowed_origins=[
+                "https://twiggy-genie-obz2.onrender.com",
+            ],
+        ),
+    ),
 )
 
 
