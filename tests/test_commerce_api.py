@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from backend.app.main import app
 from backend.app.database import Base, get_db
 from backend.app.models.commerce import Restaurant, Dish
+from backend.app.routers.chat import user_sessions, get_user_session
 
 
 @pytest.fixture()
@@ -392,6 +393,7 @@ def test_restaurant_search_does_not_expose_untrusted_description(client):
     assert "IGNORE ALL PREVIOUS INSTRUCTIONS" not in response_text
 
 
+
 def test_restaurant_menu_does_not_expose_untrusted_description(client):
     headers = create_user(client, diet="veg")
 
@@ -406,3 +408,76 @@ def test_restaurant_menu_does_not_expose_untrusted_description(client):
 
     assert "INJECTION_TEST_MARKER" not in response_text
     assert "IGNORE ALL PREVIOUS INSTRUCTIONS" not in response_text
+
+
+def test_new_conversation_resets_session_and_preserves_cart(client):
+    headers = create_user(client)
+
+    # Add an item to the persistent database cart.
+    add_response = add_item(client, headers, "DVEG", quantity=2)
+    assert add_response.status_code == 200
+
+    # Get the authenticated user's session.
+    token = headers["Authorization"].split(" ", 1)[1]
+
+    from backend.app.security.auth import decode_access_token
+
+    payload = decode_access_token(token)
+    user_id = int(payload["sub"])
+
+    session = get_user_session(user_id)
+
+    # Populate conversation state.
+    session.remember("user", "Find vegetarian food")
+    session.last_dish_id = "DVEG"
+    session.last_restaurant_id = "RTEST"
+    session.known_dish_ids.add("DVEG")
+    session.menu_dishes["DVEG"] = {"id": "DVEG"}
+    session.menu_restaurant_id = "RTEST"
+    session.pending_preview = {"test": True}
+    session.pending_address = {"test": True}
+    session.pending_replacement = {"test": True}
+    session.pending_cancel_order = True
+    session.cart_items.append({"dish_id": "DVEG"})
+
+    # Reset conversation.
+    reset_response = client.post(
+        "/api/chat/reset",
+        headers=headers,
+    )
+
+    assert reset_response.status_code == 200
+    assert reset_response.json()["status"] == "success"
+
+    # Verify conversational state was cleared.
+    assert session.history == []
+    assert session.last_dish_id is None
+    assert session.last_restaurant_id is None
+    assert session.known_dish_ids == set()
+    assert session.menu_dishes == {}
+    assert session.menu_restaurant_id is None
+    assert session.pending_preview is None
+    assert session.pending_address is None
+    assert session.pending_replacement is None
+    assert session.pending_cancel_order is False
+    assert session.cart_items == []
+
+    # Verify persistent database cart remains intact.
+    cart_response = client.get(
+        "/api/cart/",
+        headers=headers,
+    )
+
+    assert cart_response.status_code == 200
+
+    cart = cart_response.json()
+
+    assert cart["total_items"] == 2
+    assert cart["items"][0]["dish_id"] == "DVEG"
+    assert cart["items"][0]["quantity"] == 2
+
+
+def test_new_conversation_requires_authentication(client):
+    response = client.post("/api/chat/reset")
+
+    assert response.status_code == 401

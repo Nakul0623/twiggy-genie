@@ -32,6 +32,33 @@ def get_user_session(user_id: int) -> WebGenieSession:
 
     return user_sessions[user_id]
 
+@router.post("/reset")
+async def reset_chat(
+    current_user: User = Depends(get_current_user),
+):
+    session = get_user_session(current_user.id)
+
+    async with session.lock:
+        session.history.clear()
+
+        session.last_dish_id = None
+        session.last_restaurant_id = None
+
+        session.known_dish_ids.clear()
+        session.menu_dishes.clear()
+        session.menu_restaurant_id = None
+
+        session.pending_preview = None
+        session.pending_address = None
+        session.pending_replacement = None
+        session.pending_cancel_order = False
+
+        session.cart_items.clear()
+
+    return {
+        "status": "success",
+        "message": "A new conversation has been started."
+    }
 
 @router.post("/stream")
 async def chat_stream(

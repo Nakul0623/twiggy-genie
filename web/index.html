@@ -1081,7 +1081,8 @@ button { cursor: pointer; }
       <span class="nav-icon">✦</span> Food assistant
     </button>
 
-    <button class="nav-item" type="button" onclick="focusChat()">
+    <button class="nav-item" id="newConversationBtn"
+        type="button" onclick="startNewConversation()">
       <span class="nav-icon">＋</span> New conversation
     </button>
 
@@ -1513,6 +1514,116 @@ document.getElementById("loginForm").addEventListener(
 function focusChat() {
   document.getElementById("chatInput").focus();
 }
+
+let newConversationBusy = false;
+
+
+async function startNewConversation() {
+
+  if (chatBusy || newConversationBusy) {
+    addMessage(
+      "Please wait until the current response is complete.",
+      "assistant"
+    );
+    return;
+  }
+
+  const token = localStorage.getItem(TOKEN_KEY);
+
+  if (!token) {
+    logout();
+    return;
+  }
+
+  const button = document.getElementById("newConversationBtn");
+
+  newConversationBusy = true;
+
+  if (button) button.disabled = true;
+
+  try {
+
+    // Reset the authenticated backend conversation first.
+    await apiRequest("/api/chat/reset", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    // Reset the visible conversation.
+    const chatArea = document.getElementById("chatArea");
+
+    chatArea.innerHTML = `
+      <div class="chat-empty" id="chatEmpty">
+        <div class="genie-symbol">✦</div>
+        <h3>Hey there, food lover!</h3>
+        <p>
+          I'm Twiggy, your food genie.<br>
+          Ask me to find a meal, explore menus or manage your order.
+        </p>
+      </div>
+    `;
+
+    // Reset frontend conversation state.
+    awaitingDeliveryAddress = false;
+
+    chatInput.value = "";
+    chatInput.placeholder = "Tell Twiggy what you're craving...";
+
+    chatInput.focus();
+
+    // Refresh the existing database cart separately.
+    try {
+
+      const cart = await apiRequest("/api/cart/", {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
+
+      renderCart(cart);
+
+    } catch (cartError) {
+
+      console.error("Cart refresh error:", cartError);
+
+      addMessage(
+        "Your new conversation has started, but I couldn't refresh your cart. Please reload the page.",
+        "assistant"
+      );
+    }
+
+  } catch (error) {
+
+    console.error("New conversation error:", error);
+
+    const errorMessage = String(error.message || "").toLowerCase();
+
+    if (
+      errorMessage.includes("token") ||
+      errorMessage.includes("unauthorized") ||
+      errorMessage.includes("401")
+    ) {
+      logout();
+      return;
+    }
+
+    addMessage(
+      "I couldn't start a new conversation. Please try again.",
+      "assistant"
+    );
+
+  } finally {
+
+    newConversationBusy = false;
+
+    if (button) button.disabled = false;
+
+  }
+}
+
 
 function addMessage(text, type) {
 
