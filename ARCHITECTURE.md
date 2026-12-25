@@ -2,188 +2,260 @@
 
 ## 1. Overview
 
-Twiggy Genie is an AI-powered food ordering assistant built around a Python commerce backend and an authenticated Model Context Protocol (MCP) server.
+Twiggy Genie is an AI-powered conversational food-ordering application built with Python, FastAPI, Google Gemini, and the Model Context Protocol (MCP).
 
-The system separates natural-language understanding from business logic. The AI agent interprets user requests and selects appropriate tools, while the backend independently validates and executes commerce operations.
+Users can discover restaurants, explore menus, manage shopping carts, replace dishes, preview orders, and place, track, or cancel orders through a conversational web interface or CLI.
 
-This separation ensures that important operations, including dietary filtering, cart management, and order placement, are enforced by application code rather than relying solely on AI instructions.
+The architecture separates natural-language understanding from commerce execution. The AI agent interprets user requests and coordinates operations through MCP tools, while the backend independently authenticates users and enforces business rules.
+
+The backend is the source of truth for all commerce operations.
 
 ## 2. High-Level Architecture
 
 ```mermaid
 flowchart TD
-    U[User] --> A[Conversational AI Agent]
-    A --> I[Intent Understanding - Google Gemini]
-    I --> C[MCP Client]
-    C -->|Streamable HTTP + Bearer Token| M[Authenticated MCP Server]
-    M --> T[MCP Commerce Tools]
-    T --> S[Backend Services]
-    S --> V[Business Rules and Guardrails]
-    V --> D[(SQLite Database)]
-    D --> V
-    V --> T
-    T --> M
-    M --> C
-    C --> A
-    A --> U
+    U[User] --> UI[Web Interface]
+    U --> CLI[CLI Interface]
+
+    UI --> WA[Web Conversational Agent]
+    CLI --> CA[CLI Conversational Agent]
+
+    WA --> AI[Gemini Intent Understanding]
+    CA --> AI
+
+    AI --> MC[MCP Client]
+    MC -->|Streamable HTTP + Bearer Token| MS[Authenticated MCP Server]
+
+    MS --> MT[MCP Commerce Tools]
+    MT --> API[FastAPI Commerce Backend]
+
+    API --> AUTH[Authentication and User Context]
+    AUTH --> BR[Business Rules and Guardrails]
+    BR --> ORM[SQLAlchemy ORM]
+
+    ORM --> DB[(Database)]
+
+    DB --> ORM
+    ORM --> BR
+    BR --> MT
+    MT --> MS
+    MS --> MC
+    MC --> AI
+    AI --> UI
+    AI --> CLI
 ```
 
 ## 3. System Components
 
-### 3.1 Commerce Backend
+### 3.1 Web Interface
 
-**Technology:** Python, FastAPI, SQLAlchemy, SQLite.
+**Technology:** HTML, CSS, JavaScript.
+
+The web interface provides the primary browser-based experience.
 
 Responsibilities:
 
-- User authentication and profile management.
-- Restaurant and menu management.
-- Cart operations.
-- Order preview and placement.
-- Order tracking and cancellation.
-- Dietary and allergen validation.
+- User interaction and authentication.
+- Restaurant discovery and menu exploration.
+- Conversational food ordering.
+- Cart visibility and management.
+- Order-related interactions.
+- Displaying agent responses and operation results.
 
-The backend is the source of truth for commerce operations.
+The application is served by FastAPI from `web/index.html`.
 
-### 3.2 MCP Server
-
-**Technology:** MCP Python SDK, Streamable HTTP.
-
-The MCP server exposes commerce functionality as tools that the AI agent can invoke.
-
-The server:
-
-- Accepts authenticated requests.
-- Extracts the user's bearer token.
-- Validates the authenticated identity.
-- Executes tools using the appropriate user context.
-- Returns structured results to the agent.
-
-Each tool uses a database session to perform its operation.
-
-### 3.3 AI Agent
+### 3.2 Conversational Agent
 
 **Technology:** Python, Google Gemini.
+
+The project supports web-based and CLI conversational interfaces.
 
 The agent is responsible for:
 
 - Understanding natural-language requests.
-- Identifying the requested operation.
+- Identifying the intended commerce operation.
 - Extracting relevant arguments.
 - Maintaining conversational context.
-- Requesting clarification when information is missing.
-- Calling the appropriate MCP tool.
-- Presenting results to the user.
+- Requesting clarification when necessary.
+- Selecting and executing MCP tools.
+- Handling multi-turn interactions and pending confirmations.
+- Presenting operation results to the user.
 
-The agent does not independently modify the database.
+Gemini is used for intent understanding. Supported deterministic operations are handled by application logic where appropriate.
 
-### 3.4 MCP Client
+The agent does not independently modify the commerce database.
 
-The MCP client connects the conversational agent to the remote MCP server using Streamable HTTP.
+### 3.3 MCP Client
 
-It handles:
+The MCP client connects the agent to the MCP server through Streamable HTTP.
 
-- HTTP transport.
-- Bearer-token authentication.
-- MCP session initialization.
-- Tool discovery.
-- Tool execution.
+Responsibilities include:
 
-### 3.5 Database
+- Establishing MCP sessions.
+- Discovering available tools.
+- Sending tool requests.
+- Passing bearer-token authentication.
+- Receiving and processing tool results.
 
-**Technology:** SQLite and SQLAlchemy ORM.
+### 3.4 MCP Server
 
-The database stores:
+**Technology:** Python MCP SDK, Streamable HTTP.
+
+The MCP server exposes commerce operations as authenticated tools.
+
+Responsibilities:
+
+- Accepting MCP requests.
+- Validating authenticated user context.
+- Executing commerce tools.
+- Coordinating backend operations.
+- Returning structured results.
+
+The MCP endpoint is mounted at `/mcp`.
+
+### 3.5 Commerce Backend
+
+**Technology:** Python, FastAPI, SQLAlchemy.
+
+The backend implements the application's commerce functionality.
+
+Responsibilities:
+
+- User authentication and account management.
+- Restaurant and menu discovery.
+- Cart management and validation.
+- Dish replacement.
+- Order preview and placement.
+- Order tracking and cancellation.
+- Dietary and allergen restrictions.
+- Business-rule enforcement.
+
+The backend remains responsible for validating every commerce operation, regardless of the agent's interpretation.
+
+### 3.6 Database
+
+**Technology:** SQLAlchemy ORM, SQLite, PostgreSQL.
+
+Database configuration is controlled through `DATABASE_URL`.
+
+- Local development uses SQLite by default.
+- Production uses PostgreSQL.
+
+The database stores application entities such as:
 
 - Users and authentication information.
-- Restaurants.
-- Dishes.
-- Shopping carts.
-- Cart items.
-- Orders.
-- Order items.
-- Order confirmation records.
+- Restaurants and dishes.
+- Shopping carts and cart items.
+- Orders and order items.
+- Order confirmation information.
 
 ## 4. MCP Tool Design
 
-The current MCP server exposes ten commerce tools.
+The MCP server exposes ten commerce tools.
 
 | Tool | Responsibility |
 |---|---|
-| search_restaurants | Discover suitable restaurants |
-| get_menu | Retrieve restaurant menus |
-| add_to_cart | Add dishes to the cart |
-| set_cart_quantity | Set an item's absolute quantity |
-| replace_cart_item | Replace a dish with another dish |
-| view_cart | Display cart contents |
-| preview_order | Validate and preview checkout |
-| place_order | Place a confirmed order |
-| track_order | Retrieve order status |
-| cancel_order | Cancel an eligible order |
+| `search_restaurants` | Discover restaurants |
+| `get_menu` | Retrieve restaurant menus |
+| `add_to_cart` | Add dishes to the cart |
+| `set_cart_quantity` | Set an item's quantity |
+| `replace_cart_item` | Replace a dish with an eligible alternative |
+| `view_cart` | Retrieve cart contents |
+| `preview_order` | Validate and preview checkout |
+| `place_order` | Place a confirmed order |
+| `track_order` | Retrieve order status |
+| `cancel_order` | Cancel an eligible order |
 
-Each tool operates within the authenticated user's context.
+Each operation executes in the authenticated user's context.
+
+The backend validates tool arguments and applies the relevant business rules before modifying commerce data.
 
 ## 5. Authentication and User Isolation
 
-The system uses bearer-token authentication.
+The application uses JWT bearer-token authentication.
 
-1. A user obtains an authentication token.
-2. The MCP client sends the token in the HTTP Authorization header.
-3. The MCP server validates the token.
-4. The authenticated user is identified.
-5. Commerce operations are executed in that user's context.
+The general authentication flow is:
 
-User isolation is enforced by the backend, preventing users from accessing other users' carts and orders.
+1. The user authenticates with the application.
+2. The application issues an authentication token.
+3. The MCP client includes the bearer token in authenticated requests.
+4. The MCP server validates the token and identifies the user.
+5. Commerce operations execute using the authenticated user's context.
+6. The backend restricts access to that user's permitted resources.
+
+User isolation is enforced by backend authorization and ownership checks, preventing unauthorized access to other users' carts and orders.
 
 ## 6. Safety and Business Guardrails
 
-### Dietary Restrictions
+Business-critical restrictions are implemented in backend application logic rather than relying exclusively on AI prompts.
 
-Dietary validation is implemented in backend services.
+### 6.1 Dietary Restrictions
 
-Supported profiles include:
+The backend validates dishes against applicable dietary preferences, including supported profiles such as:
 
 - Vegetarian.
 - Jain.
 - Eggetarian.
 - Non-vegetarian.
 
-### Allergen Protection
+### 6.2 Allergen Protection
 
-Dish allergens are checked against the authenticated user's allergen profile.
+Dish allergen information is checked against the user's restrictions.
 
-Dishes containing restricted allergens are rejected by the backend.
+The backend rejects cart operations that violate applicable allergen restrictions.
 
-### Restaurant Availability
+### 6.3 Restaurant and Cart Validation
 
-The backend checks restaurant availability and applicable location constraints before accepting cart operations.
+The backend validates relevant ordering constraints, including:
 
-### Order Confirmation
+- Restaurant availability.
+- City and location compatibility.
+- Restaurant consistency within a cart.
+- Dish eligibility.
+- Duplicate or invalid cart operations.
+
+### 6.4 Dish Replacement
+
+The `replace_cart_item` operation validates the original cart item and replacement dish.
+
+Replacement rules include:
+
+- The replacement must be available from the appropriate restaurant menu.
+- The replacement must satisfy applicable dietary and allergen restrictions.
+- The replacement must satisfy the requested spice-level constraint when one is specified.
+- The original item's quantity is preserved.
+- Cart totals are recalculated.
+
+### 6.5 Order Confirmation
 
 Order placement follows a preview-and-confirm workflow:
 
 1. Validate the cart.
-2. Calculate the total.
-3. Generate a confirmation record.
-4. Ask the user for explicit confirmation.
-5. Validate the confirmation record.
+2. Calculate the order total.
+3. Generate a time-limited confirmation.
+4. Request explicit user confirmation.
+5. Validate the confirmation.
 6. Place the order.
 
 Confirmation records are time-limited and protected against replay.
 
-### High-Value Orders
+### 6.6 High-Value Orders
 
-Orders exceeding ₹2,000 require an additional confirmation flag.
+Orders exceeding INR 2,000 require an additional confirmation step.
 
-### Untrusted Data
+This provides an additional safeguard before high-value checkout operations.
 
-Restaurant and dish descriptions are treated as untrusted content.
+### 6.7 Untrusted Data and Prompt Injection
 
-They are not used as system instructions. The backend also avoids exposing restaurant descriptions in restaurant search tool results.
+Restaurant and dish descriptions are treated as untrusted data.
+
+They must not override system instructions or backend business rules.
+
+The backend controls tool execution and validates operations independently of descriptive content.
 
 ## 7. Order Lifecycle
 
-The order lifecycle is simulated using elapsed time.
+Order progression is simulated using elapsed time.
 
 ```mermaid
 stateDiagram-v2
@@ -192,86 +264,130 @@ stateDiagram-v2
     ACCEPTED --> PREPARING
     PREPARING --> OUT_FOR_DELIVERY
     OUT_FOR_DELIVERY --> DELIVERED
+
     PLACED --> CANCELLED
     ACCEPTED --> CANCELLED
     PREPARING --> CANCELLED
 ```
 
-Order tracking calculates the current simulated status based on the order creation timestamp.
+Order tracking calculates the simulated status using the order creation timestamp.
 
-Cancellation and delivery are treated as terminal states.
+Cancellation eligibility is determined by backend rules. Delivered and cancelled orders are terminal states.
 
-## 8. Data Flow: Food Ordering
+## 8. Data Flow: Conversational Food Ordering
 
-1. The user requests food using natural language.
-2. The AI agent identifies the intent.
-3. The agent discovers or selects the appropriate MCP tool.
-4. The MCP client sends an authenticated request.
-5. The MCP server validates the user.
-6. The backend executes the operation and applies business rules.
-7. The database is updated when necessary.
-8. The result is returned through MCP.
-9. The agent presents the result to the user.
+1. The user submits a request through the web interface or CLI.
+2. The conversational agent processes the request.
+3. Intent understanding identifies the requested operation and relevant arguments.
+4. The agent selects the appropriate MCP tool.
+5. The MCP client sends an authenticated request.
+6. The MCP server validates the authenticated user context.
+7. The backend executes the requested operation.
+8. Backend business rules and guardrails are applied.
+9. Database changes are made when required.
+10. The result is returned through MCP.
+11. The agent presents the result to the user.
 
-## 9. Technical Design Decisions
+For operations requiring confirmation, the agent manages the confirmation interaction before proceeding with the relevant checkout action.
 
-### Backend-Enforced Guardrails
+## 9. Dataset and Evaluation
 
-Business-critical rules are implemented in backend code instead of depending exclusively on AI prompts.
+### Dataset
 
-**Reason:** AI-generated arguments must never bypass dietary restrictions, authentication, or checkout validation.
+The project uses the supplied Twiggy Genie dataset, containing:
 
-### MCP for Tool Integration
+- 120 restaurants.
+- 3,000 dishes.
+- Restaurant, cuisine, and location information.
+- Dietary and allergen attributes.
 
-MCP provides a standardized interface between the AI agent and commerce functionality.
+Dataset files are maintained under `dataset/twiggy_genie_v1/`.
 
-**Reason:** It separates agent logic from backend implementation and makes tools independently discoverable.
+### Evaluation
 
-### SQLite for Development
+The recorded evaluation report contains 40 test cases.
 
-SQLite is used for local development and simple deployment.
+| Metric | Result |
+|---|---:|
+| Total test cases | 40 |
+| Successful first-turn tasks | 40 |
+| Task success rate | 100% |
+| Recorded guardrail violations | 0 |
+| Average MCP tool calls | 0.68 |
+| Average latency | 1.814 seconds |
+| Gemini model calls | 28 |
 
-**Reason:** It avoids requiring a separate database server during development.
+The evaluation report also records whether specific safety categories were exercised.
 
-### Google Gemini for Intent Understanding
+Dietary, allergen, and budget guardrail categories were marked `NOT_EXERCISED` in this particular 40-case evaluation. Therefore, the 100% task success rate should not be interpreted as evidence that every guardrail category was exercised.
 
-Google Gemini is used to interpret natural-language requests.
+Evaluation artifacts are available under `evals/reports/`.
 
-**Reason:** It provides natural-language understanding while deterministic backend services handle actual commerce operations.
+## 10. Deployment Architecture
 
-## 10. Current Limitations and Future Improvements
+The application is deployed on Render.
 
-Current implementation is under active development.
+**Production components:**
 
-Planned improvements include:
+- FastAPI application hosted on Render.
+- PostgreSQL database hosted on Render.
+- MCP Streamable HTTP endpoint.
+- Browser-based web interface served by FastAPI.
+- Google Gemini for natural-language intent understanding.
 
-- Web-based conversational interface.
-- Streaming agent responses.
-- Live cart updates.
-- Automated evaluation across at least 25 sample intents.
-- More comprehensive prompt-injection testing.
-- Production deployment.
-- Improved delivery ETA using actual user coordinates.
-- Persistent conversation and preference management.
+The production database connection is configured through the `DATABASE_URL` environment variable.
 
-## 11. Technology Summary
+The MCP client connects to the deployed MCP endpoint using the configured `MCP_URL`.
 
-| Layer | Technology |
-|---|---|
-| Language | Python |
-| API Framework | FastAPI |
-| Database | SQLite |
-| ORM | SQLAlchemy |
-| AI Model | Google Gemini |
-| Agent | Python |
-| Tool Protocol | MCP |
-| Transport | Streamable HTTP |
-| Authentication | JWT |
-| Data Processing | Pandas |
-| Testing | Pytest |
+Sensitive credentials, including Gemini API keys and authentication secrets, are supplied through environment variables and must not be committed to the repository.
+
+## 11. Technical Design Decisions
+
+### Backend-Enforced Business Rules
+
+Business-critical rules are implemented in backend code.
+
+**Reason:** AI-generated arguments must not bypass authentication, dietary restrictions, cart validation, or checkout confirmation.
+
+### Model Context Protocol
+
+MCP provides a standardized interface between the agent and commerce functionality.
+
+**Reason:** Agent logic remains separate from backend implementation, and tools can be discovered and executed through a consistent protocol.
+
+### SQLite and PostgreSQL
+
+SQLite supports local development, while PostgreSQL is used in production.
+
+**Reason:** This provides a lightweight local setup and a dedicated relational database for the deployed application.
+
+### Google Gemini
+
+Gemini supports natural-language intent understanding.
+
+**Reason:** It enables conversational interaction while deterministic application logic and backend services handle validated commerce operations.
+
+### Confirmation-Based Checkout
+
+Order placement requires an explicit confirmation workflow.
+
+**Reason:** It reduces accidental purchases and provides an additional validation boundary for high-value orders.
+
+## 12. Current Limitations and Future Improvements
+
+Potential areas for further development include:
+
+- More extensive automated safety and adversarial testing.
+- Persistent conversational preferences.
+- More comprehensive evaluation coverage across edge cases.
+- Improved delivery estimates using real delivery and location data.
+- Integration with real restaurant ordering and payment providers.
+- Production monitoring and observability.
+- Additional accessibility and frontend improvements.
 
 ---
 
-**Project:** Twiggy Genie  
-**Repository:** https://github.com/Nakul0623/twiggy-genie  
+**Project:** Twiggy Genie
+**Repository:** https://github.com/Nakul0623/twiggy-genie
+**Live application:** https://twiggy-genie-obz2.onrender.com
 **Author:** Nakul Sharma
