@@ -123,8 +123,6 @@ def deterministic_intent(user_message: str) -> dict | None:
             "message": "Please enter a request.",
         }
 
-
-
     # Clearly vague requests
     if re.fullmatch(
         r"(?:something nice|anything nice|something good|"
@@ -138,7 +136,6 @@ def deterministic_intent(user_message: str) -> dict | None:
                 "Do you have a cuisine or dish in mind?"
             ),
         }
-
 
     # View cart
     if re.search(
@@ -157,17 +154,58 @@ def deterministic_intent(user_message: str) -> dict | None:
     ):
         return {"action": "preview_order"}
 
+    # Deterministic replacement requests
+    replacement_match = re.search(
+        r"\b(?:replace|swap|exchange)\s+"
+        r"(?:dish\s+)?(D\d{4})\b",
+        message,
+        re.IGNORECASE,
+    )
+
+    if replacement_match:
+        old_dish_id = replacement_match.group(1).upper()
+
+        new_dish_match = re.search(
+            r"\bwith\s+(D\d{4})\b",
+            message,
+            re.IGNORECASE,
+        )
+
+        require_less_spicy = bool(
+            re.search(
+                r"\b(less spicy|milder|not as spicy|less hot)\b",
+                lower,
+            )
+        )
+
+        return {
+            "action": "replace_cart_item",
+            "old_dish_id": old_dish_id,
+            "new_dish_id": (
+                new_dish_match.group(1).upper()
+                if new_dish_match
+                else ""
+            ),
+            "require_less_spicy": require_less_spicy,
+        }
+
+
     # View menu
     if re.search(
         r"\b(show|view|see|display|get)\b.*\bmenu\b",
         lower,
     ):
-        match = re.search(r"\bR\d{3}\b", message, re.IGNORECASE)
+        # A known restaurant ID should take priority over name search.
+        restaurant_id_match = re.search(
+            r"\bR\d{3}\b",
+            message,
+            re.IGNORECASE,
+        )
 
-        if match:
+        if restaurant_id_match:
             return {
                 "action": "get_menu",
-                "restaurant_id": match.group(0).upper(),
+                "restaurant_id": restaurant_id_match.group(0).upper(),
             }
 
         # Extract a restaurant name when the user provides one.
@@ -194,6 +232,7 @@ def deterministic_intent(user_message: str) -> dict | None:
             "restaurant_id": "",
         }
 
+
     # Track order
     match = re.search(
         r"\b(?:track|check status of|where is)\s+"
@@ -217,6 +256,15 @@ def deterministic_intent(user_message: str) -> dict | None:
         return {
             "action": "cancel_order",
             "order_id": int(match.group(1)),
+        }
+
+    # Explicit restaurant ID
+    match = re.search(r"\bR\d{3}\b", message, re.IGNORECASE)
+
+    if match and re.search(r"\b(menu|show|view|get)\b", lower):
+        return {
+            "action": "get_menu",
+            "restaurant_id": match.group(0).upper(),
         }
 
     # Explicit dish ID operations
@@ -261,6 +309,7 @@ def deterministic_intent(user_message: str) -> dict | None:
                 "dish_id": dish_id,
                 "quantity": quantity,
             }
+
     # Cuisine requests with explicit allergy mentions
     # should not depend on Gemini availability.
     allergy_match = re.search(
@@ -284,7 +333,9 @@ def deterministic_intent(user_message: str) -> dict | None:
             "search_query": "",
             "cuisine": cuisine_match.group(1),
         }
-    # Replacement requests need context and menu comparison.
+
+    # Natural-language replacement requests without a dish ID
+    # need Gemini to interpret the missing details.
     if re.search(r"\b(replace|swap|exchange|less spicy)\b", lower):
         return None
 

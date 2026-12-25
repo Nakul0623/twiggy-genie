@@ -23,6 +23,7 @@ class WebGenieSession:
 
     known_dish_ids: set = field(default_factory=set)
     menu_dishes: dict = field(default_factory=dict)
+    menu_restaurant_id: str | None = None
     cart_items: list = field(default_factory=list)
 
     pending_preview: dict | None = None
@@ -53,6 +54,9 @@ class WebGenieSession:
         # Only retain the latest restaurant menu.
         self.known_dish_ids.clear()
         self.menu_dishes.clear()
+
+        restaurant = data.get("restaurant") or {}
+        self.menu_restaurant_id = restaurant.get("id")
 
         for dish in data.get("dishes", []):
             dish_id = dish.get("id")
@@ -366,6 +370,361 @@ class WebTwiggyGenie:
 
         return data
 
+    def resolve_old_cart_item(self, old_dish_id, message):
+        """Identify the original dish from the current cart."""
+        if old_dish_id:
+            for item in self.state.cart_items:
+                if str(item.get("dish_id", "")).lower() == str(
+                    old_dish_id
+                ).lower():
+                    return item
+
+        message_lower = message.lower()
+        matches = []
+
+        for item in self.state.cart_items:
+            name = (
+                item.get("dish_name")
+                or item.get("name")
+                or ""
+            )
+
+            if name and name.lower() in message_lower:
+                matches.append(item)
+
+        if len(matches) == 1:
+            return matches[0]
+
+        if len(self.state.cart_items) == 1:
+            return self.state.cart_items[0]
+
+        return None
+
+    def find_replacement_dish(self, reference, message=""):
+        """Resolve a replacement only from the retrieved restaurant menu."""
+
+        if not self.state.menu_restaurant_id:
+            return None
+
+        if reference:
+            reference = str(reference).strip().lower()
+
+            for dish_id, dish in self.state.menu_dishes.items():
+                if dish_id.lower() == reference:
+                    return dish
+
+                if str(dish.get("name", "")).strip().lower() == reference:
+                    return dish
+
+        message_lower = message.lower()
+        matches = []
+
+        for dish in self.state.menu_dishes.values():
+            name = str(dish.get("name", "")).strip().lower()
+
+            if name and name in message_lower:
+                matches.append(dish)
+
+        if len(matches) == 1:
+            return matches[0]
+
+        return None
+
+    async def execute_replacement(
+        self,
+        old_dish_id,
+        new_dish,
+        require_less_spicy,
+        events,
+    ):
+        """Execute replacement through the backend MCP tool."""
+        new_dish_id = new_dish.get("id")
+
+        if not new_dish_id:
+            events.append({
+                "type": "message",
+                "message": "The selected replacement has no valid dish ID.",
+            })
+            return
+
+        arguments = {
+            "old_dish_id": old_dish_id,
+            "new_dish_id": new_dish_id,
+            "require_less_spicy": require_less_spicy,
+        }
+
+        events.append({
+            "type": "tool_call",
+            "tool": "replace_cart_item",
+            "arguments": arguments,
+        })
+
+        data = await self.call_tool(
+            "replace_cart_item",
+            arguments,
+        )
+
+        events.append({
+            "type": "tool_result",
+            "tool": "replace_cart_item",
+            "result": data,
+        })
+
+        if data.get("success"):
+            self.state.remember_cart(data)
+            self.state.last_dish_id = new_dish_id
+
+            events.append({
+                "type": "cart_update",
+                "cart": data,
+            })
+
+            events.append({
+                "type": "message",
+                "message": (
+                    "Replacement successful! "
+                    "The original quantity has been preserved."
+                ),
+            })
+        else:
+            events.append({
+                "type": "message",
+                "message": data.get(
+                    "error",
+                    "The replacement could not be completed.",
+                ),
+            })
+
+    async def prepare_replacement(self, message, intent, events):
+        """Find eligible alternatives and ask the user to select one."""
+        if not self.state.cart_items:
+            cart_data = await self.get_cart()
+
+            if not cart_data.get("success"):
+                events.append({
+                    "type": "message",
+                    "message": "I couldn't retrieve your cart.",
+                })
+                return
+
+        old_item = self.resolve_old_cart_item(
+            intent.get("old_dish_id", ""),
+            message,
+        )
+
+        if not old_item:
+            events.append({
+                "type": "message",
+                "message": (
+                    "Which item in your cart would you like to replace? "
+                    "Please provide its dish name or dish ID."
+                ),
+            })
+            return
+
+        old_dish_id = old_item.get("dish_id")
+
+        if not old_dish_id:
+            events.append({
+                "type": "message",
+                "message": "I couldn't identify the original dish ID.",
+            })
+            return
+
+        restaurant_id = (
+            old_item.get("restaurant_id")
+            or self.state.last_restaurant_id
+        )
+
+        if not restaurant_id:
+            events.append({
+                "type": "message",
+                "message": (
+                    "I couldn't identify the restaurant for this cart item."
+                ),
+            })
+            return
+
+        # Load the correct menu if it is not already cached.
+        if self.state.menu_restaurant_id != restaurant_id:
+            menu_data = await self.get_menu(restaurant_id)
+
+            if not menu_data.get("success"):
+                events.append({
+                    "type": "message",
+                    "message": "I couldn't retrieve replacement options.",
+                })
+                return
+
+        old_dish = self.state.menu_dishes.get(old_dish_id)
+
+        if not old_dish:
+            events.append({
+                "type": "message",
+                "message": (
+                    "I couldn't find the original dish in the retrieved menu. "
+                    "Please retrieve the menu again."
+                ),
+            })
+            return
+
+        require_less_spicy = bool(
+            intent.get("require_less_spicy", False)
+        )
+
+        selected_dish = self.find_replacement_dish(
+            intent.get("new_dish_id", ""),
+            message,
+        )
+
+        if selected_dish:
+            await self.execute_replacement(
+                old_dish_id,
+                selected_dish,
+                require_less_spicy,
+                events,
+            )
+            return
+
+        old_spice = old_dish.get("spice_level")
+
+        if require_less_spicy and old_spice is None:
+            events.append({
+                "type": "message",
+                "message": "I couldn't verify the original dish's spice level.",
+            })
+            return
+
+        cart_dish_ids = {
+            item.get("dish_id")
+            for item in self.state.cart_items
+        }
+
+        options = []
+
+        for dish in self.state.menu_dishes.values():
+            dish_id = dish.get("id")
+
+            if not dish_id or dish_id == old_dish_id:
+                continue
+
+            if dish_id in cart_dish_ids:
+                continue
+
+            if require_less_spicy:
+                spice = dish.get("spice_level")
+
+                if spice is None or spice >= old_spice:
+                    continue
+
+            options.append(dish)
+
+        if not options:
+            events.append({
+                "type": "message",
+                "message": (
+                    "I couldn't find eligible replacement dishes "
+                    "in this restaurant's retrieved menu."
+                ),
+            })
+            return
+
+        options.sort(
+            key=lambda dish: (
+                dish.get("spice_level", 99),
+                dish.get("price", 999999),
+            )
+        )
+
+        options = options[:15]
+
+        lines = [
+            f"Original dish: {old_dish.get('name', old_dish_id)}",
+            f"Original quantity: {old_item.get('quantity', 1)}",
+            "",
+            "Available replacement options:",
+        ]
+
+        for dish in options:
+            lines.append(
+                f"- {dish.get('name')} "
+                f"(ID: {dish.get('id')}) | "
+                f"Spice: {dish.get('spice_level')} | "
+                f"Price: ₹{dish.get('price')}"
+            )
+
+        lines.extend([
+            "",
+            "Please enter the replacement dish ID or exact name.",
+            "Type NO to cancel.",
+        ])
+
+        self.state.pending_replacement = {
+            "old_dish_id": old_dish_id,
+            "require_less_spicy": require_less_spicy,
+            "options": options,
+        }
+
+        events.append({
+            "type": "message",
+            "message": "\n".join(lines),
+        })
+
+    async def handle_replacement_selection(self, message, events):
+        """Handle a user's replacement selection."""
+        pending = self.state.pending_replacement
+
+        if not pending:
+            return False
+
+        if is_no(message):
+            self.state.pending_replacement = None
+
+            events.append({
+                "type": "message",
+                "message": "Replacement cancelled. Your cart is unchanged.",
+            })
+            return True
+
+        reference = message.strip().lower()
+        matches = []
+
+        for dish in pending["options"]:
+            dish_id = str(dish.get("id", "")).lower()
+            dish_name = str(dish.get("name", "")).lower()
+
+            if reference == dish_id or reference == dish_name:
+                matches.append(dish)
+
+        if not matches:
+            for dish in pending["options"]:
+                dish_name = str(dish.get("name", "")).lower()
+
+                if dish_name and dish_name in reference:
+                    matches.append(dish)
+
+        if len(matches) != 1:
+            events.append({
+                "type": "message",
+                "message": (
+                    "I couldn't identify one replacement from the options. "
+                    "Please enter an exact dish ID or dish name, "
+                    "or type NO to cancel."
+                ),
+            })
+            return True
+
+        selected_dish = matches[0]
+        self.state.pending_replacement = None
+
+        await self.execute_replacement(
+            pending["old_dish_id"],
+            selected_dish,
+            pending["require_less_spicy"],
+            events,
+        )
+
+
     async def get_cart(self):
         data = await self.call_tool("view_cart")
 
@@ -666,6 +1025,15 @@ class WebTwiggyGenie:
             )
 
             return events
+
+        # Pending replacement selection.
+        if self.state.pending_replacement:
+            await self.handle_replacement_selection(
+                message,
+                events,
+            )
+            return events
+
 
         # Pending cancellation order ID.
         if self.state.pending_cancel_order:
@@ -1062,14 +1430,11 @@ class WebTwiggyGenie:
             # REPLACEMENT
             elif action == "replace_cart_item":
 
-                events.append({
-                    "type": "message",
-                    "message": (
-                        "Replacement requests are not yet enabled "
-                        "in the web interface. You can still manage "
-                        "your cart using the CLI."
-                    ),
-                })
+                await self.prepare_replacement(
+                    message,
+                    intent,
+                    events,
+                )
 
             else:
 
