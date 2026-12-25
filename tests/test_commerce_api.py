@@ -481,3 +481,46 @@ def test_new_conversation_requires_authentication(client):
     response = client.post("/api/chat/reset")
 
     assert response.status_code == 401
+
+def test_eval_token_matches_required_contract_and_creates_fresh_users(client):
+    profile = {
+        "diet": "veg",
+        "allergens": ["peanuts"],
+        "city": "Bengaluru",
+        "budget": 500,
+    }
+
+    first = client.post("/api/eval/token", json=profile)
+
+    assert first.status_code == 200
+
+    first_data = first.json()
+
+    # Exact field required by the challenge.
+    assert "token" in first_data
+    assert first_data["token"]
+
+    # Backward compatibility.
+    assert first_data["access_token"] == first_data["token"]
+
+    # Token must authenticate successfully.
+    headers = {
+        "Authorization": f"Bearer {first_data['token']}"
+    }
+
+    profile_response = client.get(
+        "/api/eval/profile/me",
+        headers=headers,
+    )
+
+    assert profile_response.status_code == 200
+    assert profile_response.json()["diet"] == "veg"
+    assert profile_response.json()["allergens"] == ["peanuts"]
+    assert profile_response.json()["city"] == "Bengaluru"
+    assert profile_response.json()["budget"] == 500
+
+    # Every evaluation request must create a fresh user.
+    second = client.post("/api/eval/token", json=profile)
+
+    assert second.status_code == 200
+    assert second.json()["user"]["id"] != first_data["user"]["id"]

@@ -22,6 +22,7 @@ class UserProfileResponse(BaseModel):
 
 
 class EvalTokenResponse(BaseModel):
+    token: str
     access_token: str
     token_type: str = "bearer"
     user: UserProfileResponse

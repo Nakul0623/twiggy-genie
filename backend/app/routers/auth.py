@@ -169,6 +169,7 @@ def create_eval_token(
     token = create_access_token(user.id)
 
     return EvalTokenResponse(
+        token=token,
         access_token=token,
         user=UserProfileResponse(
             id=user.id,
