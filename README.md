@@ -1,103 +1,188 @@
 # Twiggy Genie 🍽️
 
-**An AI-powered food ordering assistant built using Python, FastAPI, MCP, and Google Gemini.**
+**An AI-powered conversational food ordering assistant built with Python, FastAPI, Model Context Protocol (MCP), and Google Gemini.**
 
-Twiggy Genie helps users discover restaurants, explore menus, manage shopping carts, and place food orders using natural language.
+Twiggy Genie lets users discover restaurants, explore menus, manage their carts, and place and track food orders through natural-language conversations.
 
-The project is being developed as part of an AI Engineer challenge, with a focus on authenticated MCP tool execution, dietary safety, order confirmation, and multi-turn conversational interaction.
+It combines an AI agent with an authenticated MCP server and a commerce backend that enforces ordering rules and safety checks.
+
+**Live application:** https://twiggy-genie-obz2.onrender.com
+**API documentation:** https://twiggy-genie-obz2.onrender.com/docs
+**GitHub repository:** https://github.com/Nakul0623/twiggy-genie
+
+---
 
 ## Key Features
 
-### Commerce Backend
-- Restaurant and dish discovery.
-- Menu browsing and dietary filtering.
-- Cart management and quantity updates.
-- Replace cart items with suitable alternatives.
-- Order preview, placement, tracking, and cancellation.
-- Simulated order lifecycle.
+### Conversational Food Ordering
+- Natural-language restaurant discovery.
+- Restaurant menu browsing.
+- Add dishes to the cart and update quantities.
+- Replace cart items with eligible alternatives.
+- Request less-spicy alternatives.
+- View and preview cart contents.
+- Place, track, and cancel orders.
+- Multi-turn conversations with contextual follow-ups.
+- Clarification when a request needs additional information.
+
+### AI Agent
+- Google Gemini-powered intent understanding.
+- Deterministic handling for supported ordering operations.
+- MCP tool selection and execution.
+- Context-aware conversation handling.
+- Confirmation-aware checkout workflow.
 
 ### MCP Integration
 - Remote MCP server using Streamable HTTP.
 - Bearer-token authentication.
-- Tools for restaurant search, menus, cart operations, and order management.
 - Authenticated user context for tool execution.
+- Ten commerce tools exposed through MCP.
 
-### AI Agent
-- Natural-language intent understanding using Google Gemini.
-- Multi-turn conversation support.
-- Visible MCP tool execution.
-- Clarification when additional information is required.
-- Explicit confirmation before placing an order.
-
-### Safety and Guardrails
-- Backend-enforced dietary restrictions.
-- Allergen filtering.
-- Restaurant availability and location checks.
-- Order confirmation before checkout.
+### Safety and Business Rules
+- Backend-enforced dietary restrictions and allergen checks.
+- Restaurant availability and city validation.
+- Cart consistency and restaurant restrictions.
+- Order preview and explicit checkout confirmation.
 - Additional confirmation for orders exceeding ₹2,000.
 - Protection against unauthorized access to other users' carts and orders.
-- Restaurant and dish descriptions treated as untrusted data.
+- Restaurant and dish descriptions treated as untrusted input.
+
+---
+
+## Live Demo
+
+Try the deployed application:
+
+**https://twiggy-genie-obz2.onrender.com**
+
+The application provides a web-based conversational interface for interacting with the food-ordering assistant.
+
+The backend API documentation is available at:
+
+https://twiggy-genie-obz2.onrender.com/docs
+
+*Note: The application is hosted on Render's free service, so the first request after inactivity may take some time while the service starts.*
+
+---
 
 ## Technology Stack
 
 | Component | Technology |
 |---|---|
 | Backend | Python, FastAPI |
-| Database | SQLite, SQLAlchemy |
+| Database | SQLite (local), PostgreSQL (production) |
+| ORM | SQLAlchemy |
 | AI Model | Google Gemini |
 | Agent | Python |
 | Tool Integration | Model Context Protocol (MCP) |
+| MCP Transport | Streamable HTTP |
 | Authentication | JWT Bearer Tokens |
-| Data Processing | Pandas |
-| Communication | Streamable HTTP |
+| Frontend | HTML, CSS, JavaScript |
 | Testing | Pytest |
+| Deployment | Render |
 
-## Project Structure
+---
+
+## Architecture Overview
 
 ```text
-twiggy-genie/
-│
-├── agent/
-│   ├── chat.py
-│   ├── config.py
-│   ├── intent.py
-│   └── mcp_client.py
-│
-├── backend/
-│   └── app/
-│       ├── main.py
-│       ├── database.py
-│       ├── mcp_server.py
-│       ├── models/
-│       ├── routers/
-│       ├── schemas/
-│       ├── security/
-│       └── services/
-│
-├── dataset/
-│   └── twiggy_genie_v1/
-│
-├── tests/
-├── evals/
-├── docs/
-├── requirements.txt
-├── .gitignore
-└── README.md
+              User
+               |
+               v
+       Web Interface / CLI
+               |
+               v
+        Conversational Agent
+               |
+        Gemini Intent Parser
+               |
+               v
+           MCP Client
+               |
+       Authenticated MCP
+          (HTTP Server)
+               |
+               v
+        Commerce Backend
+               |
+       Business Rule Checks
+               |
+               v
+          SQLAlchemy
+               |
+               v
+       SQLite / PostgreSQL
 ```
+
+The AI agent interprets user requests and coordinates operations through authenticated MCP tools. The backend remains responsible for enforcing business rules, authentication, cart validation, and order safety.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed design and implementation decisions.
+
+---
+
+## MCP Tools
+
+The MCP server exposes ten commerce tools:
+
+| # | Tool | Purpose |
+|---|---|---|
+| 1 | `search_restaurants` | Discover restaurants |
+| 2 | `get_menu` | Retrieve restaurant menus |
+| 3 | `add_to_cart` | Add dishes to the cart |
+| 4 | `set_cart_quantity` | Update item quantities |
+| 5 | `replace_cart_item` | Replace a cart item |
+| 6 | `view_cart` | View cart contents |
+| 7 | `preview_order` | Preview an order |
+| 8 | `place_order` | Place a confirmed order |
+| 9 | `track_order` | Track order status |
+| 10 | `cancel_order` | Cancel an eligible order |
+
+---
 
 ## Dataset
 
-The project uses the Twiggy Genie challenge dataset containing:
+Twiggy Genie uses the supplied challenge dataset:
 
 - 120 restaurants.
 - 3,000 dishes.
-- 40 sample user intents.
 - Restaurant and dish information.
-- Dietary preferences and allergen information.
+- Cuisine and location details.
+- Dietary and allergen attributes.
 
-The dataset is available in CSV and JSON formats.
+Dataset files are maintained under `dataset/twiggy_genie_v1/`.
+
+---
+
+## Evaluation Results
+
+The latest recorded evaluation contains 40 test cases.
+
+| Metric | Result |
+|---|---:|
+| Total test cases | 40 |
+| Successful first-turn tasks | 40 |
+| Task success rate | 100% |
+| Recorded guardrail violations | 0 |
+| Average MCP tool calls | 0.68 |
+| Average latency | 1.814 seconds |
+| Gemini model calls | 28 |
+
+Additional evaluation details are available in:
+
+- `evals/reports/evaluation_results.json`
+- `evals/reports/evaluation_summary.md`
+
+**Evaluation scope:** These results describe the recorded 40-case evaluation run. Dietary, allergen, and budget guardrail categories were marked `NOT_EXERCISED` in that report; the 100% task success rate should not be interpreted as proof that every safety category was exercised.
+
+---
 
 ## Getting Started
+
+### Prerequisites
+
+- Python 3.11 or later.
+- A Google Gemini API key.
+- Git.
 
 ### 1. Clone the repository
 
@@ -133,23 +218,31 @@ GEMINI_API_KEY=your_gemini_api_key
 MCP_URL=http://127.0.0.1:8000/mcp/
 ```
 
-Replace the placeholder with your own Google Gemini API key.
+Replace the placeholder with your own Gemini API key.
 
-**Never commit your `.env` file or expose API keys publicly.**
+**Never commit `.env` files, API keys, or other credentials to GitHub.**
 
-### 5. Start the backend
+### 5. Start the backend and web application
+
+From the project root:
 
 ```bash
-uvicorn backend.app.main:app --reload
+python -m uvicorn backend.app.main:app --reload
 ```
 
-Backend API documentation:
+Open the application:
+
+```text
+http://127.0.0.1:8000
+```
+
+API documentation:
 
 ```text
 http://127.0.0.1:8000/docs
 ```
 
-### 6. Start the AI agent
+### 6. Run the CLI agent (optional)
 
 Open a second terminal, activate the virtual environment, and run:
 
@@ -157,49 +250,65 @@ Open a second terminal, activate the virtual environment, and run:
 python -m agent.chat
 ```
 
-The agent connects to the authenticated MCP server and requests an evaluation bearer token when needed.
+The CLI provides an alternative way to interact with the conversational agent.
 
-## MCP Tools
+---
 
-The current MCP server exposes the following tools:
+## Running Tests
 
-1. `search_restaurants`
-2. `get_menu`
-3. `add_to_cart`
-4. `set_cart_quantity`
-5. `replace_cart_item`
-6. `view_cart`
-7. `preview_order`
-8. `place_order`
-9. `track_order`
-10. `cancel_order`
+Activate the virtual environment and run:
 
-## Architecture
+```bash
+python -m pytest tests/ -v
+```
 
-The application follows a layered architecture:
+The repository also includes evaluation scripts and reports under `evals/`.
 
-- **User Interface:** Current conversational CLI.
-- **AI Agent:** Understands natural-language requests and selects tools.
-- **MCP Client:** Communicates with the remote MCP server.
-- **MCP Server:** Exposes authenticated commerce tools.
-- **Backend Services:** Enforce business rules and safety checks.
-- **Database:** Stores users, restaurants, dishes, carts, and orders.
+---
 
-Detailed architecture and design decisions will be documented in `ARCHITECTURE.md`.
+## Project Structure
 
-## Development Status
+```text
+twiggy-genie/
+├── agent/
+│   ├── chat.py
+│   ├── config.py
+│   ├── intent.py
+│   ├── mcp_client.py
+│   └── web_chat.py
+├── backend/
+│   └── app/
+│       ├── main.py
+│       ├── database.py
+│       ├── mcp_server.py
+│       ├── models/
+│       ├── routers/
+│       ├── schemas/
+│       ├── security/
+│       └── services/
+├── dataset/
+│   └── twiggy_genie_v1/
+├── docs/
+├── evals/
+│   ├── reports/
+│   └── run_eval.py
+├── tests/
+├── web/
+│   └── index.html
+├── ARCHITECTURE.md
+├── import_dataset.py
+├── requirements.txt
+└── README.md
+```
 
-The backend, authenticated MCP integration, and core conversational ordering workflows are implemented and undergoing further development.
-
-The web interface, automated evaluation suite, deployment, and final documentation are still in progress.
+---
 
 ## Author
 
 **Nakul Sharma**
 
-GitHub: https://github.com/Nakul0623
-
-Repository: https://github.com/Nakul0623/twiggy-genie
+- GitHub: https://github.com/Nakul0623
+- Project: https://github.com/Nakul0623/twiggy-genie
 
 ---
 
